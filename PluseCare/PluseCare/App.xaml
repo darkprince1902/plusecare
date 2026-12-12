@@ -1,0 +1,4 @@
+<Application x:Class="PluseCare.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Application.Resources>
+<SolidColorBrush x:Key="Accent" Color="#247A3B"/>
+<Style TargetType="Button"><Setter Property="Padding" Value="14,9"/><Setter Property="Margin" Value="4"/><Setter Property="BorderThickness" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+</Application.Resources></Application>
