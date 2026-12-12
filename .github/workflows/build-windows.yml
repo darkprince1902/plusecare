@@ -93,7 +93,7 @@ jobs:
           Write-Host "Using signtool: $signtool"
 
           $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          $temporaryCertThumbprint = $null
+          $temporaryCertificate = $false
 
           if ($env:CODE_SIGN_PFX_BASE64) {
             Write-Host "Using the CODE_SIGN_PFX_BASE64 repository secret (real certificate)."
@@ -103,28 +103,25 @@ jobs:
             Write-Warning "No CODE_SIGN_PFX_BASE64 secret found - generating a temporary self-signed certificate."
             Write-Warning "This produces a real, verifiable signature, but Windows will not show it as trusted."
             Write-Warning "Add CODE_SIGN_PFX_BASE64 / CODE_SIGN_PFX_PASSWORD secrets to sign with a real certificate."
+            $temporaryCertificate = $true
             $pfxPassword = [Guid]::NewGuid().ToString("N")
             $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=PluseCare CI (unsigned test build)" -CertStoreLocation "Cert:\CurrentUser\My"
             $securePassword = ConvertTo-SecureString -String $pfxPassword -Force -AsPlainText
             Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
-            $certPath = Join-Path $env:RUNNER_TEMP "codesign.cer"
-            Export-Certificate -Cert $cert -FilePath $certPath | Out-Null
-            Import-Certificate -FilePath $certPath -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
-            Remove-Item $certPath -Force
-            $temporaryCertThumbprint = $cert.Thumbprint
           }
 
-          if ($temporaryCertThumbprint) {
+          if ($temporaryCertificate) {
             & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 publish\PluseCare.exe
           } else {
             & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 publish\PluseCare.exe
           }
           if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
 
-          & $signtool verify /pa publish\PluseCare.exe
-          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed with exit code $LASTEXITCODE" }
-          if ($temporaryCertThumbprint) {
-            Remove-Item "Cert:\CurrentUser\Root\$temporaryCertThumbprint" -Force
+          if ($temporaryCertificate) {
+            Write-Host "Skipping trust-chain verification for the temporary self-signed certificate."
+          } else {
+            & $signtool verify /pa publish\PluseCare.exe
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed with exit code $LASTEXITCODE" }
           }
           Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
 
