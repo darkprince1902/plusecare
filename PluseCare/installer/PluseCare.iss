@@ -22,7 +22,7 @@ UninstallDisplayIcon={app}\PluseCare.exe
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\publish\PluseCare.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\publish\PluseCare.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\PluseCare"; Filename: "{app}\PluseCare.exe"
