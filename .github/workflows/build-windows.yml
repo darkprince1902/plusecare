@@ -93,6 +93,7 @@ jobs:
           Write-Host "Using signtool: $signtool"
 
           $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          $temporaryCertThumbprint = $null
 
           if ($env:CODE_SIGN_PFX_BASE64) {
             Write-Host "Using the CODE_SIGN_PFX_BASE64 repository secret (real certificate)."
@@ -106,12 +107,21 @@ jobs:
             $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=PluseCare CI (unsigned test build)" -CertStoreLocation "Cert:\CurrentUser\My"
             $securePassword = ConvertTo-SecureString -String $pfxPassword -Force -AsPlainText
             Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
+            $certPath = Join-Path $env:RUNNER_TEMP "codesign.cer"
+            Export-Certificate -Cert $cert -FilePath $certPath | Out-Null
+            Import-Certificate -FilePath $certPath -CertStoreLocation "Cert:\CurrentUser\Root" | Out-Null
+            Remove-Item $certPath -Force
+            $temporaryCertThumbprint = $cert.Thumbprint
           }
 
           & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 publish\PluseCare.exe
           if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
 
           & $signtool verify /pa publish\PluseCare.exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed with exit code $LASTEXITCODE" }
+          if ($temporaryCertThumbprint) {
+            Remove-Item "Cert:\CurrentUser\Root\$temporaryCertThumbprint" -Force
+          }
           Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
 
       # --- PACKAGE ----------------------------------------------------------
