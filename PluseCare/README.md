@@ -25,10 +25,16 @@ dotnet run --project .\PluseCare\PluseCare.csproj
 dotnet test .\PluseCare.Tests\PluseCare.Tests.csproj
 ```
 
-## Build a distributable .exe yourself
+## Build a portable .exe yourself
 ```powershell
 dotnet publish PluseCare\PluseCare.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 ```
+
+## Install on Windows
+The GitHub Actions workflow creates `PluseCare-Setup-<version>-win-x64.exe`.
+Download and run it to install PluseCare for your Windows user; no administrator
+access is required. The installer adds a Start Menu shortcut, with an optional
+desktop shortcut, and supports uninstalling from Windows Settings.
 
 ## Continuous Integration
 Pushing to `main`/`master`, opening a PR, or running the workflow manually triggers
@@ -37,9 +43,11 @@ Pushing to `main`/`master`, opening a PR, or running the workflow manually trigg
 2. **Test** `PluseCare.Tests` and upload the `.trx` results as a build artifact.
 3. **Publish** a self-contained, single-file `win-x64` executable.
 4. **Sign** `PluseCare.exe` with `signtool`.
-5. **Package** the signed exe into a versioned zip + a `.sha256` checksum file,
-   uploaded as the `PluseCare-win-x64` artifact.
-6. Pushing a tag like `v1.2.0` additionally creates a GitHub Release with that zip attached.
+5. **Build an installer** with Inno Setup and package the portable exe into a
+   versioned zip + a `.sha256` checksum file. Both the installer and portable
+   package are uploaded as the `PluseCare-win-x64` artifact.
+6. Pushing a tag like `v1.2.0` additionally creates a GitHub Release with the
+   installer and portable package attached.
 
 ### Setting up real code signing
 Without any setup, step 4 above signs with a **temporary self-signed certificate** it

@@ -73,7 +73,11 @@ jobs:
           -p:Version=${{ steps.version.outputs.version }}
           -o publish
 
-      # --- SIGN -----------------------------------------------------------
+      # --- INSTALLER -------------------------------------------------------
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      # --- SIGN AND BUILD INSTALLER ----------------------------------------
       # Uses a real certificate when CODE_SIGN_PFX_BASE64 / CODE_SIGN_PFX_PASSWORD
       # repo secrets are set (Settings -> Secrets and variables -> Actions).
       # Falls back to a temporary self-signed certificate so the pipeline still
@@ -91,6 +95,11 @@ jobs:
             Where-Object { $_.FullName -match "\\x64\\" } | Select-Object -First 1 -ExpandProperty FullName
           if (-not $signtool) { throw "signtool.exe was not found on this runner image." }
           Write-Host "Using signtool: $signtool"
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" "PluseCare\installer\PluseCare.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
 
           $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
           $temporaryCertificate = $false
@@ -110,23 +119,26 @@ jobs:
             Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
           }
 
+          $installerPath = "dist\PluseCare-Setup-${{ steps.version.outputs.version }}-win-x64.exe"
+          $executables = @("publish\PluseCare.exe", $installerPath)
           if ($temporaryCertificate) {
-            & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 publish\PluseCare.exe
+            foreach ($executable in $executables) {
+              & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 $executable
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $executable with exit code $LASTEXITCODE" }
+            }
           } else {
-            & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 publish\PluseCare.exe
+            foreach ($executable in $executables) {
+              & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $executable
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $executable with exit code $LASTEXITCODE" }
+              & $signtool verify /pa $executable
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $executable with exit code $LASTEXITCODE" }
+            }
           }
-          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
-
-          if ($temporaryCertificate) {
-            Write-Host "Skipping trust-chain verification for the temporary self-signed certificate."
-          } else {
-            & $signtool verify /pa publish\PluseCare.exe
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed with exit code $LASTEXITCODE" }
-          }
+          if ($temporaryCertificate) { Write-Host "Skipping trust-chain verification for temporary self-signed signatures." }
           Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
 
       # --- PACKAGE ----------------------------------------------------------
-      - name: Package into a versioned zip with checksum
+      - name: Package portable build with checksum
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
