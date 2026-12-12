@@ -1,0 +1,150 @@
+name: Build, Test, Sign & Package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*.*.*' ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  SOLUTION: PluseCare/PluseCare.sln
+  APP_PROJECT: PluseCare/PluseCare/PluseCare.csproj
+  TEST_PROJECT: PluseCare/PluseCare.Tests/PluseCare.Tests.csproj
+  RUNTIME_ID: win-x64
+
+jobs:
+  build-test-sign-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore ${{ env.SOLUTION }}
+
+      - name: Build (Release)
+        run: dotnet build ${{ env.SOLUTION }} -c Release --no-restore
+
+      # --- TEST -------------------------------------------------------------
+      - name: Run unit tests
+        run: >
+          dotnet test ${{ env.TEST_PROJECT }}
+          -c Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+
+      # --- VERSION ------------------------------------------------------------
+      - name: Determine package version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # --- PUBLISH (self-contained, single-file) ------------------------------
+      - name: Publish self-contained single-file EXE
+        run: >
+          dotnet publish ${{ env.APP_PROJECT }}
+          -c Release -r ${{ env.RUNTIME_ID }}
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:Version=${{ steps.version.outputs.version }}
+          -o publish
+
+      # --- SIGN -----------------------------------------------------------
+      # Uses a real certificate when CODE_SIGN_PFX_BASE64 / CODE_SIGN_PFX_PASSWORD
+      # repo secrets are set (Settings -> Secrets and variables -> Actions).
+      # Falls back to a temporary self-signed certificate so the pipeline still
+      # runs end-to-end out of the box. A self-signed signature is real (it can
+      # be verified for integrity) but will NOT show as "trusted" in Windows -
+      # for that you need a certificate from a CA or a service such as
+      # Azure Trusted Signing / SignPath / DigiCert / Sectigo.
+      - name: Code-sign the executable
+        shell: pwsh
+        env:
+          CODE_SIGN_PFX_BASE64: ${{ secrets.CODE_SIGN_PFX_BASE64 }}
+          CODE_SIGN_PFX_PASSWORD: ${{ secrets.CODE_SIGN_PFX_PASSWORD }}
+        run: |
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "\\x64\\" } | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe was not found on this runner image." }
+          Write-Host "Using signtool: $signtool"
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+
+          if ($env:CODE_SIGN_PFX_BASE64) {
+            Write-Host "Using the CODE_SIGN_PFX_BASE64 repository secret (real certificate)."
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:CODE_SIGN_PFX_BASE64))
+            $pfxPassword = $env:CODE_SIGN_PFX_PASSWORD
+          } else {
+            Write-Warning "No CODE_SIGN_PFX_BASE64 secret found - generating a temporary self-signed certificate."
+            Write-Warning "This produces a real, verifiable signature, but Windows will not show it as trusted."
+            Write-Warning "Add CODE_SIGN_PFX_BASE64 / CODE_SIGN_PFX_PASSWORD secrets to sign with a real certificate."
+            $pfxPassword = [Guid]::NewGuid().ToString("N")
+            $cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=PluseCare CI (unsigned test build)" -CertStoreLocation "Cert:\CurrentUser\My"
+            $securePassword = ConvertTo-SecureString -String $pfxPassword -Force -AsPlainText
+            Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $securePassword | Out-Null
+          }
+
+          & $signtool sign /f $pfxPath /p $pfxPassword /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 publish\PluseCare.exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
+
+          & $signtool verify /pa publish\PluseCare.exe
+          Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+
+      # --- PACKAGE ----------------------------------------------------------
+      - name: Package into a versioned zip with checksum
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $zipName = "PluseCare-$version-win-x64.zip"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path publish\* -DestinationPath "dist\$zipName"
+          (Get-FileHash "dist\$zipName" -Algorithm SHA256).Hash | Out-File "dist\$zipName.sha256.txt" -Encoding ascii
+          Write-Host "Packaged dist\$zipName"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PluseCare-win-x64
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-test-sign-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PluseCare-win-x64
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

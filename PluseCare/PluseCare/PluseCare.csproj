@@ -2,4 +2,9 @@
 <PropertyGroup>
 <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
 <UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-</PropertyGroup></Project>
+<AssemblyName>PluseCare</AssemblyName><Version>1.0.0</Version>
+</PropertyGroup>
+<ItemGroup>
+<ProjectReference Include="..\PluseCare.Core\PluseCare.Core.csproj" />
+</ItemGroup>
+</Project>

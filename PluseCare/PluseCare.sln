@@ -4,6 +4,10 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PluseCare", "PluseCare\PluseCare.csproj", "{A10F9F0C-4A65-4F26-9D5A-6B8BDF2B92A1}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PluseCare.Core", "PluseCare.Core\PluseCare.Core.csproj", "{B21FAE1D-5B76-4A37-AE6B-7C9CE3A04312}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PluseCare.Tests", "PluseCare.Tests\PluseCare.Tests.csproj", "{C33A7F2E-6C87-4B48-BF7C-8D0DF4B15423}"
+EndProject
 Global
  GlobalSection(SolutionConfigurationPlatforms) = preSolution
   Debug|Any CPU = Debug|Any CPU
@@ -14,5 +18,13 @@ Global
   {A10F9F0C-4A65-4F26-9D5A-6B8BDF2B92A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
   {A10F9F0C-4A65-4F26-9D5A-6B8BDF2B92A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
   {A10F9F0C-4A65-4F26-9D5A-6B8BDF2B92A1}.Release|Any CPU.Build.0 = Release|Any CPU
+  {B21FAE1D-5B76-4A37-AE6B-7C9CE3A04312}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {B21FAE1D-5B76-4A37-AE6B-7C9CE3A04312}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {B21FAE1D-5B76-4A37-AE6B-7C9CE3A04312}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {B21FAE1D-5B76-4A37-AE6B-7C9CE3A04312}.Release|Any CPU.Build.0 = Release|Any CPU
+  {C33A7F2E-6C87-4B48-BF7C-8D0DF4B15423}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+  {C33A7F2E-6C87-4B48-BF7C-8D0DF4B15423}.Debug|Any CPU.Build.0 = Debug|Any CPU
+  {C33A7F2E-6C87-4B48-BF7C-8D0DF4B15423}.Release|Any CPU.ActiveCfg = Release|Any CPU
+  {C33A7F2E-6C87-4B48-BF7C-8D0DF4B15423}.Release|Any CPU.Build.0 = Release|Any CPU
  EndGlobalSection
 EndGlobal

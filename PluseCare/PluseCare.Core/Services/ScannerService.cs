@@ -15,10 +15,9 @@ public sealed class ScannerService {
    try {
     if (!f.Exists || IsProtected(f.FullName)) continue;
     var path=f.FullName;
-    bool temp=path.Contains("\\Temp\\",StringComparison.OrdinalIgnoreCase)||path.EndsWith(".tmp",StringComparison.OrdinalIgnoreCase)||path.EndsWith(".temp",StringComparison.OrdinalIgnoreCase);
-    bool cache=path.Contains("\\Cache\\",StringComparison.OrdinalIgnoreCase)||path.Contains("\\INetCache\\",StringComparison.OrdinalIgnoreCase);
-    if(temp||cache) output.Add(new ScanItem{FullPath=path,Name=f.Name,SizeBytes=f.Length,Category=temp?ScanCategory.Temporary:ScanCategory.Cache});
-    if(f.Length>=500L*1024*1024) output.Add(new ScanItem{FullPath=path,Name=f.Name,SizeBytes=f.Length,Category=ScanCategory.LargeFile});
+    var category=ScanClassifier.Classify(path);
+    if(category is not null) output.Add(new ScanItem{FullPath=path,Name=f.Name,SizeBytes=f.Length,Category=category.Value});
+    if(ScanClassifier.IsLargeFile(f.Length)) output.Add(new ScanItem{FullPath=path,Name=f.Name,SizeBytes=f.Length,Category=ScanCategory.LargeFile});
     if(!groups.ContainsKey(f.Length)) groups[f.Length]=new(); groups[f.Length].Add(f);
    } catch {}
   }
@@ -36,6 +35,6 @@ public sealed class ScannerService {
   var win=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
   var pf=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
   var pf86=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-  return p.StartsWith(win,StringComparison.OrdinalIgnoreCase)||p.StartsWith(pf,StringComparison.OrdinalIgnoreCase)||(!string.IsNullOrEmpty(pf86)&&p.StartsWith(pf86,StringComparison.OrdinalIgnoreCase));
+  return ScanClassifier.IsProtectedPath(p,win,pf,pf86);
  }
 }
